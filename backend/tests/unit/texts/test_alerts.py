@@ -200,3 +200,12 @@ def test_invite_report_lists_blocked_students_and_failures() -> None:
         '• <a href="https://vk.com/id7">id7</a> — Катя\n'
         "Не дошло из-за ошибки Telegram — 2 человека, повторю через 5 минут."
     )
+
+
+def test_vk_reset_names_the_student_and_the_chats() -> None:
+    student = ChatStudent(vk_id=42, full_name="Катя Орлова", tg_username="kate")
+    link = '<a href="https://vk.com/id42">id42</a> — Катя Орлова (@kate)'
+
+    assert alerts.vk_unlinked(student, [], "Анна") == f"🔓 Анна сбросил ВК: {link}"
+    assert alerts.vk_unlinked(student, ["Химия"], "Анна") == f"🔓 Анна сбросил ВК: {link}, чат: Химия"
+    assert alerts.vk_unlinked(student, ["Химия", "Физика"], "Анна").endswith(", чаты: Химия, Физика")

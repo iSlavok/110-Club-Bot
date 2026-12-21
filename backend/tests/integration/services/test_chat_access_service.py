@@ -754,3 +754,50 @@ async def test_hold_set_by_a_concurrent_run_is_not_alerted_again(service, db_ses
     await service.reconcile_club(club.id)
 
     assert _alerts(bot) == []
+
+
+async def test_remove_from_chats_kicks_from_the_current_chats_of_active_clubs(service, db_session, club, bot) -> None:
+    access, user = await _joined(db_session, club, VK_ID)
+    inactive = await make_club(db_session, title="Физика", chat_id=CHAT_ID - 1, is_active=False)
+    moved = await make_club(db_session, title="Биология", chat_id=CHAT_ID - 2)
+    invited_to = await make_club(db_session, title="История", chat_id=CHAT_ID - 3)
+    untouched = [
+        await make_chat_access(db_session, inactive, user),
+        await make_chat_access(db_session, moved, user, chat_id=CHAT_ID - 20),
+        await make_chat_access(db_session, invited_to, user, status=ChatAccessStatus.INVITED),
+    ]
+    _in_chat(bot)
+
+    removed = await service.remove_from_chats(user)
+
+    assert removed == ["Химия"]
+    bot.ban_chat_member.assert_awaited_once_with(chat_id=CHAT_ID, user_id=user.tg_id)
+    assert access.status is ChatAccessStatus.KICKED
+    assert [row.status for row in untouched] == [
+        ChatAccessStatus.JOINED,
+        ChatAccessStatus.JOINED,
+        ChatAccessStatus.INVITED,
+    ]
+    bot.send_message.assert_not_awaited()
+
+
+async def test_remove_from_chats_marks_a_student_already_out_as_left(service, db_session, club, bot) -> None:
+    access, user = await _joined(db_session, club, VK_ID)
+    bot.get_chat_member.return_value = ChatMemberLeft(user=_tg_user(user.tg_id))
+
+    removed = await service.remove_from_chats(user)
+
+    assert removed == []
+    bot.ban_chat_member.assert_not_awaited()
+    assert access.status is ChatAccessStatus.LEFT
+
+
+async def test_remove_from_chats_leaves_admins_in(service, db_session, club, bot) -> None:
+    user = await _admin(db_session, vk_id=VK_ID)
+    access = await make_chat_access(db_session, club, user)
+
+    removed = await service.remove_from_chats(user)
+
+    assert removed == []
+    bot.get_chat_member.assert_not_awaited()
+    assert access.status is ChatAccessStatus.JOINED

@@ -39,6 +39,18 @@ class ChatAccessRepository(BaseRepository[ChatAccess]):
         accesses = await self._session.scalars(statement)
         return list(accesses)
 
+    async def list_joined_for_user(self, user_id: int) -> list[ChatAccess]:
+        statement = (
+            select(ChatAccess)
+            .where(
+                ChatAccess.user_id == user_id,
+                ChatAccess.status == ChatAccessStatus.JOINED,
+            )
+            .order_by(ChatAccess.id)
+        )
+        accesses = await self._session.scalars(statement)
+        return list(accesses)
+
     async def count_by_status(self, *, club_id: int, chat_id: int) -> dict[ChatAccessStatus, int]:
         statement = (
             select(ChatAccess.status, func.count())

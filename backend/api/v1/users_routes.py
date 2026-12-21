@@ -5,11 +5,13 @@ from fastapi import APIRouter, Query, Response
 
 from api.core.auth import require
 from api.core.files import XLSX_RESPONSES, xlsx_response
+from api.core.params import IdPath
 from api.core.routing import UnitOfWorkRoute
 from api.schemas import Page
 from api.schemas.user_schemas import UserFilters, UserListParams, UserResponse
 from app.enums import Permission
-from app.services import ExportService, UserService
+from app.schemas import AdminPrincipal
+from app.services import ExportService, UserService, VkLinkService
 
 router = APIRouter(prefix="/users", tags=["users"], route_class=UnitOfWorkRoute)
 
@@ -35,3 +37,13 @@ async def export_users(
 ) -> Response:
     file = await export_service.users(filters.q)
     return xlsx_response(file)
+
+
+@router.post("/{user_id}/vk/unlink")
+async def unlink_vk(
+    actor: Annotated[AdminPrincipal, require(Permission.USERS_VK_UNLINK)],
+    user_id: IdPath,
+    vk_link_service: FromDishka[VkLinkService],
+) -> UserResponse:
+    user = await vk_link_service.unlink(user_id, actor)
+    return UserResponse.from_dto(user)
