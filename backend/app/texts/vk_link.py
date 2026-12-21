@@ -24,6 +24,7 @@ OAUTH_CANCELLED = "Вход через ВК отменён. Нажми /vk, чт
 OAUTH_ALREADY_LINKED = "ВК уже привязан. Изменить привязку нельзя — по вопросам пиши куратору."
 OAUTH_VK_TAKEN = "Этот ВК уже привязан к другому аккаунту. Если это ошибка — напиши куратору."
 OAUTH_FAILED = "Не получилось подтвердить вход через ВК. Нажми /vk и попробуй ещё раз."
+RELINK = "Привяжи ВК заново: /vk"
 OAUTH_OFFER = "Нажми кнопку ниже и войди в ВК — так бот убедится, что страница твоя. Привязку потом нельзя изменить."
 
 
@@ -56,3 +57,10 @@ def access_status(access: list[ClubAccess]) -> str:
     if any(item.invite_link for item in access):
         lines.append(JOIN_HINT)
     return "\n".join(lines)
+
+
+def unlinked(club_titles: list[str]) -> str:
+    if not club_titles:
+        return f"Привязка ВК сброшена.\n{RELINK}"
+    chats = "чата клуба" if len(club_titles) == 1 else "чатов клубов"
+    return f"Привязка ВК сброшена, бот убрал тебя из {chats} {escape(', '.join(club_titles))}.\n{RELINK}"

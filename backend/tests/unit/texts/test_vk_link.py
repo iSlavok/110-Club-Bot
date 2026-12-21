@@ -33,3 +33,13 @@ def test_join_link_adds_the_hint_to_the_button() -> None:
     text = texts.vk_link.access_status([_access("https://t.me/+join1")])
 
     assert text == f"Ты в клубе Химия, блок 6.\n{texts.vk_link.JOIN_HINT}"
+
+
+def test_reset_link_names_the_chats_the_student_left() -> None:
+    assert texts.vk_link.unlinked([]) == "Привязка ВК сброшена.\nПривяжи ВК заново: /vk"
+    assert texts.vk_link.unlinked(["Химия"]) == (
+        "Привязка ВК сброшена, бот убрал тебя из чата клуба Химия.\nПривяжи ВК заново: /vk"
+    )
+    assert texts.vk_link.unlinked(["Химия", "Физика"]).startswith(
+        "Привязка ВК сброшена, бот убрал тебя из чатов клубов Химия, Физика."
+    )

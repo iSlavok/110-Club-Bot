@@ -51,3 +51,46 @@ async def test_export_users_requires_permission(api_client, login_as, db_session
 
     assert response.status_code == 403
     assert response.json()["code"] == "PERMISSION_DENIED"
+
+
+async def test_unlink_vk(api_client, login_as, db_session) -> None:
+    await login_as(await make_admin_user(db_session, await make_role(db_session, Permission.USERS_VK_UNLINK)))
+    user = await make_user(db_session, vk_id=42, vk_linked_at=datetime(2026, 9, 1, 9, 0, tzinfo=UTC))
+
+    response = await api_client.post(f"/api/v1/users/{user.id}/vk/unlink")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == user.id
+    assert body["vk_id"] is None
+    assert body["vk_linked_at"] is None
+
+
+async def test_unlink_vk_of_user_without_vk(api_client, login_as, db_session) -> None:
+    await login_as(await make_admin_user(db_session, await make_role(db_session, Permission.USERS_VK_UNLINK)))
+    user = await make_user(db_session)
+
+    response = await api_client.post(f"/api/v1/users/{user.id}/vk/unlink")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "VK_NOT_LINKED"
+
+
+async def test_unlink_vk_of_unknown_user(api_client, login_as, db_session) -> None:
+    await login_as(await make_admin_user(db_session, await make_role(db_session, Permission.USERS_VK_UNLINK)))
+
+    response = await api_client.post("/api/v1/users/999999/vk/unlink")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "USER_NOT_FOUND"
+
+
+async def test_unlink_vk_requires_permission(api_client, login_as, db_session) -> None:
+    await login_as(await make_admin_user(db_session, await make_role(db_session, Permission.USERS_VIEW)))
+    user = await make_user(db_session, vk_id=42)
+
+    response = await api_client.post(f"/api/v1/users/{user.id}/vk/unlink")
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "PERMISSION_DENIED"
+    assert user.vk_id == 42

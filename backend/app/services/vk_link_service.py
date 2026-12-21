@@ -12,17 +12,22 @@ from app.config import PublicSettings, VkSettings
 from app.enums import VkLinkMode
 from app.exceptions import (
     InvalidVkLinkError,
+    UserNotFoundError,
     UserNotRegisteredError,
     VkAccountTakenError,
     VkAlreadyLinkedError,
     VkLinkModeChangedError,
     VkLinkUnavailableError,
+    VkNotLinkedError,
     VkProfileNotFoundError,
     VkUnavailableError,
 )
 from app.models import User, VkAuthRequest
 from app.repositories import UserRepository, VkAuthRequestRepository
 from app.schemas import (
+    AdminPrincipal,
+    ChatStudent,
+    UserDTO,
     VkAlreadyLinked,
     VkCandidate,
     VkLinkByOAuth,
@@ -36,7 +41,7 @@ from app.services.app_settings_service import AppSettingsService
 from app.services.chat_access_service import ChatAccessService
 from app.services.direct_message_service import DirectMessageService
 from app.services.vk_link_availability import VkLinkAvailability
-from app.telegram import chat_invite_keyboard
+from app.telegram import AdminAlerts, chat_invite_keyboard
 from app.utils import (
     Clock,
     VkIdReference,
@@ -56,7 +61,8 @@ VK_CALLBACK_PATH = "/api/v1/vk/callback"
 VK_ID_SCOPE = "vkid.personal_info"
 
 
-# A link is final: no relinking or unlinking, otherwise one student could invite others into the club chat.
+# A student cannot change their link, otherwise one student could invite others into the club chat.
+# Only an admin resets it, and the student links again, in VK ID mode proving the page is theirs.
 class VkLinkService:
     def __init__(
         self,
@@ -72,6 +78,7 @@ class VkLinkService:
         vk_settings: VkSettings,
         bot: Bot,
         direct_message_service: DirectMessageService,
+        admin_alerts: AdminAlerts,
     ) -> None:
         self._user_repository = user_repository
         self._vk_auth_request_repository = vk_auth_request_repository
@@ -84,6 +91,7 @@ class VkLinkService:
         self._vk_settings = vk_settings
         self._bot = bot
         self._direct_message_service = direct_message_service
+        self._admin_alerts = admin_alerts
 
     async def offer(self, tg_id: int) -> VkLinkOffer:
         user = await self._get_user(tg_id)
@@ -136,6 +144,22 @@ class VkLinkService:
             await self._finish_oauth(request, state=state, code=code, device_id=device_id)
         bot_username = await self._bot_username()
         return VkOAuthCompletion(is_expired=False, bot_username=bot_username)
+
+    async def unlink(self, user_id: int, actor: AdminPrincipal) -> UserDTO:
+        user = await self._user_repository.get_for_update(user_id)
+        if user is None:
+            raise UserNotFoundError(user_id)
+        if user.vk_id is None:
+            raise VkNotLinkedError
+        student = ChatStudent(vk_id=user.vk_id, full_name=user.full_name, tg_username=user.tg_username)
+        club_titles = await self._chat_access_service.remove_from_chats(user)
+        user.vk_id = None
+        user.vk_linked_at = None
+        await self._user_repository.flush()
+        logger.info("Admin {} unlinked VK {} from user {}", actor.id, student.vk_id, user.id)
+        await self._direct_message_service.send(user, texts.vk_link.unlinked(club_titles))
+        await self._admin_alerts.send(texts.alerts.vk_unlinked(student, club_titles, actor.name))
+        return UserDTO.from_orm_obj(user)
 
     async def _start_oauth(self, user: User) -> VkLinkByOAuth:
         now = self._clock.now()
