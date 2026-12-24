@@ -7,6 +7,7 @@ class Permission(StrEnum):
     BLOCKS_EDIT = "blocks.edit"
     SYNC_RUN = "sync.run"
     USERS_VIEW = "users.view"
+    USERS_VK_UNLINK = "users.vk_unlink"
     ADMINS_VIEW = "admins.view"
     ADMINS_EDIT = "admins.edit"
     ROLES_EDIT = "roles.edit"

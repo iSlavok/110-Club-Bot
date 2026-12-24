@@ -39,3 +39,18 @@ class VkLinkUnavailableError(ExternalServiceError):
 class VkUnavailableError(ExternalServiceError):
     def __init__(self) -> None:
         super().__init__("VK is not reachable right now")
+
+
+class UserNotFoundError(NotFoundError):
+    def __init__(self, user_id: int) -> None:
+        super().__init__(f"User {user_id} not found")
+
+
+class VkNotLinkedError(ConflictError):
+    def __init__(self) -> None:
+        super().__init__("The user has no linked VK")
+
+
+class ChatRemovalFailedError(ExternalServiceError):
+    def __init__(self, club_title: str) -> None:
+        super().__init__(f"Telegram did not let the bot remove the user from the chat of club '{club_title}'")

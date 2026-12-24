@@ -4,19 +4,22 @@
  * 110 Club Admin API
  * OpenAPI spec version: 0.1.0
  */
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseInfiniteQueryResult,
   DefinedUseQueryResult,
   InfiniteData,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
   UseInfiniteQueryOptions,
   UseInfiniteQueryResult,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
@@ -26,6 +29,7 @@ import type {
   ExportUsersParams,
   ListUsersParams,
   PageUserResponse,
+  UserResponse,
   ValidationErrorResponse,
 } from '../model';
 
@@ -465,3 +469,89 @@ export function useExportUsers<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getUnlinkVkUrl = (userId: number) => {
+  return `/api/v1/users/${userId}/vk/unlink`;
+};
+
+/**
+ * @summary Unlink Vk
+ */
+export const unlinkVk = async (
+  userId: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<UserResponse> => {
+  return apiFetch<UserResponse>(getUnlinkVkUrl(userId), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getUnlinkVkMutationKey = () => ['unlinkVk'] as const;
+
+export const getUnlinkVkMutationOptions = <
+  TError = ErrorType<ValidationErrorResponse | ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unlinkVk>>,
+    TError,
+    UnlinkVkMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unlinkVk>>,
+  TError,
+  UnlinkVkMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUnlinkVkMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof unlinkVk>>,
+    UnlinkVkMutationVariables
+  > = (props) => {
+    const { userId } = props ?? {};
+
+    return unlinkVk(userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnlinkVkMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkVk>>>;
+
+export type UnlinkVkMutationError = ErrorType<ValidationErrorResponse | ErrorResponse>;
+export type UnlinkVkMutationVariables = { userId: number };
+
+/**
+ * @summary Unlink Vk
+ */
+export const useUnlinkVk = <
+  TError = ErrorType<ValidationErrorResponse | ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof unlinkVk>>,
+      TError,
+      UnlinkVkMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof unlinkVk>>,
+  TError,
+  UnlinkVkMutationVariables,
+  TContext
+> => {
+  return useMutation(getUnlinkVkMutationOptions(options), queryClient);
+};

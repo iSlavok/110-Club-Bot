@@ -6,7 +6,7 @@ from loguru import logger
 
 from app import texts
 from app.enums import ChatAccessStatus, MessageDelivery, Permission
-from app.exceptions import BlockNotFoundError, ClubNotFoundError, PermissionDeniedError
+from app.exceptions import BlockNotFoundError, ChatRemovalFailedError, ClubNotFoundError, PermissionDeniedError
 from app.models import Block, ChatAccess, Club, User
 from app.queries import ChatAccessQueries
 from app.repositories import BlockRepository, ChatAccessRepository, ClubRepository, MembershipRepository, UserRepository
@@ -99,6 +99,24 @@ class ChatAccessService:
             attempted=bool(kick_ids),
             error=errors[0] if errors else None,
         )
+
+    # Without a VK the reconcile never checks the user again, so a reset link takes them out of every chat at once.
+    # A Telegram failure aborts the reset; chats already left are marked as such when it is tried again.
+    async def remove_from_chats(self, user: User) -> list[str]:
+        removed: list[str] = []
+        accesses = await self._chat_access_repository.list_joined_for_user(user.id)
+        for access in accesses:
+            club = await self._club_repository.get_by_id(access.club_id)
+            if club is None or not club.is_active or club.chat_id != access.chat_id:
+                continue
+            try:
+                is_removed = await self._remove_from_chat(club, access, user)
+            except TelegramAPIError as error:
+                logger.warning("Cannot remove user {} from the chat of club {}: {}", user.id, club.id, error)
+                raise ChatRemovalFailedError(club.title) from error
+            if is_removed:
+                removed.append(club.title)
+        return removed
 
     # Makes the join link before the run: without it nobody can be invited, and a chat the bot cannot manage is
     # alerted once for the club instead of once per student.
@@ -302,15 +320,22 @@ class ChatAccessService:
         access = await self._chat_access_repository.get_with_user(access_id)
         if access is None or access.user.vk_id is None:
             return None
-        if await self._bot_admin_service.is_admin(access.user.tg_id):
-            return None
         user, vk_id = access.user, access.user.vk_id
+        if not await self._remove_from_chat(club, access, user):
+            return None
+        await self._direct_message_service.send(user, texts.chat_access.kicked(club.title))
+        return ChatStudent(vk_id=vk_id, full_name=user.full_name, tg_username=user.tg_username)
+
+    # False when nobody was removed: admins stay, and one already out of the chat only gets marked as left.
+    async def _remove_from_chat(self, club: Club, access: ChatAccess, user: User) -> bool:
+        if await self._bot_admin_service.is_admin(user.tg_id):
+            return False
         member = await self._bot.get_chat_member(chat_id=access.chat_id, user_id=user.tg_id)
         if not _in_chat(member) or member.status in CHAT_ADMIN_STATUSES:
             # A student made a chat admin is managed by hand from then on.
             access.status = ChatAccessStatus.LEFT
             await self._chat_access_repository.flush()
-            return None
+            return False
         await self._bot.ban_chat_member(chat_id=access.chat_id, user_id=user.tg_id)
         access.status = ChatAccessStatus.KICKED
         access.kicked_at = self._clock.now()
@@ -321,8 +346,7 @@ class ChatAccessService:
         except TelegramAPIError:
             # Not fatal: the ban is lifted again when the student is invited back.
             logger.exception("Cannot lift the ban of user {} in club {}", user.id, club.id)
-        await self._direct_message_service.send(user, texts.chat_access.kicked(club.title))
-        return ChatStudent(vk_id=vk_id, full_name=user.full_name, tg_username=user.tg_username)
+        return True
 
     # attempted: without any Telegram call in the run the chat state is unknown, so a past error is kept.
     async def _report(self, club: Club, *, kicked: list[ChatStudent], attempted: bool, error: str | None) -> None:

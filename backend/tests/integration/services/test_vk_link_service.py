@@ -4,29 +4,51 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from aiogram import Bot
 from aiogram.exceptions import TelegramForbiddenError, TelegramNetworkError
-from aiogram.methods import GetMe, SendMessage
+from aiogram.methods import GetChatMember, GetMe, SendMessage
+from aiogram.types import ChatMemberMember
+from aiogram.types import User as TelegramUser
 from sqlalchemy import select
 
 from app import texts
 from app.config import VkSettings
-from app.enums import VkLinkMode
+from app.enums import ChatAccessStatus, VkLinkMode
 from app.exceptions import (
+    ChatRemovalFailedError,
     InvalidVkLinkError,
+    UserNotFoundError,
     UserNotRegisteredError,
     VkAccountTakenError,
     VkAlreadyLinkedError,
     VkLinkModeChangedError,
     VkLinkUnavailableError,
+    VkNotLinkedError,
     VkProfileNotFoundError,
     VkUnavailableError,
 )
 from app.models import VkAuthRequest
-from app.schemas import ClubAccess, VkAlreadyLinked, VkCandidate, VkLinkByOAuth, VkLinkByProfile, VkLinkUnavailable
+from app.schemas import (
+    AdminPrincipal,
+    ChatStudent,
+    ClubAccess,
+    VkAlreadyLinked,
+    VkCandidate,
+    VkLinkByOAuth,
+    VkLinkByProfile,
+    VkLinkUnavailable,
+)
 from app.services import VkLinkService
 from app.services.vk_link_service import VK_AUTH_REQUEST_TTL
 from app.utils import hash_secret, pkce_code_challenge
-from tests.factories import make_block, make_club, make_membership, make_user, set_app_settings
-from tests.providers import BOT_USERNAME, DEFAULT_NOW, INVITE_LINK_PREFIX, PUBLIC_URL, VK_CLIENT_ID
+from tests.factories import make_block, make_chat_access, make_club, make_membership, make_user, set_app_settings
+from tests.providers import (
+    ALERTS_CHAT_ID,
+    BOT_USERNAME,
+    DEFAULT_NOW,
+    INVITE_LINK_PREFIX,
+    OWNER_TG_ID,
+    PUBLIC_URL,
+    VK_CLIENT_ID,
+)
 
 if TYPE_CHECKING:
     from unittest.mock import AsyncMock
@@ -441,3 +463,66 @@ async def test_blocked_bot_does_not_undo_the_link(service, db_session, vk, bot) 
     assert completion.bot_username == BOT_USERNAME
     assert user.vk_id == VK_ID
     assert user.bot_blocked_at == DEFAULT_NOW
+
+
+ACTOR = AdminPrincipal(id=1, tg_id=OWNER_TG_ID, name="Анна", is_owner=True, permissions=frozenset())
+
+
+def _messages_to(bot: "AsyncMock", chat_id: int) -> list[str]:
+    return [call.args[1] for call in bot.send_message.await_args_list if call.args[0] == chat_id]
+
+
+async def _student_in_chat(db_session, bot: "AsyncMock"):
+    club = await make_club(db_session, title="Химия", chat_id=CHAT_ID)
+    user = await make_user(
+        db_session, vk_id=VK_ID, vk_linked_at=DEFAULT_NOW, full_name="Катя Орлова", tg_username="kate"
+    )
+    access = await make_chat_access(db_session, club, user)
+    bot.get_chat_member.return_value = ChatMemberMember(
+        user=TelegramUser(id=user.tg_id, is_bot=False, first_name="Катя")
+    )
+    return user, access
+
+
+@pytest.mark.usefixtures("link_mode")
+async def test_unlink_takes_the_student_out_of_chats_and_lets_them_link_again(service, db_session, bot) -> None:
+    user, access = await _student_in_chat(db_session, bot)
+
+    unlinked = await service.unlink(user.id, ACTOR)
+
+    assert unlinked.vk_id is None
+    assert user.vk_id is None
+    assert user.vk_linked_at is None
+    bot.ban_chat_member.assert_awaited_once_with(chat_id=CHAT_ID, user_id=user.tg_id)
+    assert access.status is ChatAccessStatus.KICKED
+    assert _messages_to(bot, user.tg_id) == [texts.vk_link.unlinked(["Химия"])]
+    student = ChatStudent(vk_id=VK_ID, full_name="Катя Орлова", tg_username="kate")
+    assert _messages_to(bot, ALERTS_CHAT_ID) == [texts.alerts.vk_unlinked(student, ["Химия"], "Анна")]
+    relinked = await service.confirm_candidate(user.tg_id, VK_ID + 1)
+    assert relinked.vk_id == VK_ID + 1
+
+
+async def test_unlink_of_an_unknown_user_fails(service) -> None:
+    with pytest.raises(UserNotFoundError):
+        await service.unlink(999_999, ACTOR)
+
+
+async def test_unlink_of_a_user_without_vk_fails(service, db_session, bot) -> None:
+    user = await make_user(db_session)
+
+    with pytest.raises(VkNotLinkedError):
+        await service.unlink(user.id, ACTOR)
+    bot.send_message.assert_not_awaited()
+
+
+async def test_unlink_keeps_the_link_when_telegram_refuses_the_kick(service, db_session, bot) -> None:
+    user, access = await _student_in_chat(db_session, bot)
+    bot.get_chat_member.side_effect = TelegramNetworkError(
+        method=GetChatMember(chat_id=CHAT_ID, user_id=user.tg_id), message="timeout"
+    )
+
+    with pytest.raises(ChatRemovalFailedError):
+        await service.unlink(user.id, ACTOR)
+    assert user.vk_id == VK_ID
+    assert access.status is ChatAccessStatus.JOINED
+    bot.send_message.assert_not_awaited()

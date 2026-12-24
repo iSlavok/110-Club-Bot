@@ -148,6 +148,14 @@ def chat_recovered(club_title: str) -> str:
     return f"✅ <b>Клуб {escape(club_title)}</b>: бот снова управляет чатом клуба."
 
 
+def vk_unlinked(student: ChatStudent, club_titles: list[str], unlinked_by: str) -> str:
+    text = f"🔓 {escape(unlinked_by)} сбросил ВК: {_candidate(student).removeprefix('• ')}"
+    if not club_titles:
+        return text
+    chats = "чат" if len(club_titles) == 1 else "чаты"
+    return f"{text}, {chats}: {escape(', '.join(club_titles))}"
+
+
 def platform_token_rejected() -> str:
     return (
         "⚠️ <b>Платформа 100points</b> не принимает токен: в админке не открываются уроки платформы.\n"

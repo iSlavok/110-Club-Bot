@@ -1,9 +1,11 @@
-import { Anchor, Group, Table, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Anchor, Group, Table, Text, TextInput, Tooltip } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { IconSearch } from '@tabler/icons-react';
+import { IconLinkOff, IconSearch } from '@tabler/icons-react';
 import { useState } from 'react';
 
+import { usePermission } from '@/entities/session';
 import { BotBlockedBadge, TelegramLink } from '@/entities/user';
+import { useUnlinkVkConfirm } from '@/features/user';
 import { getExportUsersUrl, useListUsersInfinite } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib/dates';
 import { infinitePage, PER_PAGE, useInfinitePage } from '@/shared/lib/infinite-page';
@@ -19,6 +21,8 @@ export function UsersPage() {
     infinitePage,
   );
   const users = useInfinitePage(query);
+  const canUnlink = usePermission('users.vk_unlink');
+  const confirmUnlink = useUnlinkVkConfirm();
 
   return (
     <>
@@ -54,6 +58,7 @@ export function UsersPage() {
                   <Table.Th w={150}>ВК</Table.Th>
                   <Table.Th w={140}>ВК привязан</Table.Th>
                   <Table.Th w={140}>Первый /start</Table.Th>
+                  {canUnlink && <Table.Th w={56} />}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -93,6 +98,26 @@ export function UsersPage() {
                       )}
                     </Table.Td>
                     <Table.Td>{formatDateTime(user.created_at)}</Table.Td>
+                    {canUnlink && (
+                      <Table.Td>
+                        {user.vk_id !== null && (
+                          <Group justify="flex-end">
+                            <Tooltip label="Сбросить привязку ВК">
+                              <ActionIcon
+                                variant="subtle"
+                                color="red"
+                                aria-label="Сбросить привязку ВК"
+                                onClick={() => {
+                                  confirmUnlink(user);
+                                }}
+                              >
+                                <IconLinkOff size={18} />
+                              </ActionIcon>
+                            </Tooltip>
+                          </Group>
+                        )}
+                      </Table.Td>
+                    )}
                   </Table.Tr>
                 ))}
               </Table.Tbody>

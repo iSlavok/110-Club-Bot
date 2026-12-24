@@ -13,6 +13,7 @@ export const Permission = {
   blocksedit: 'blocks.edit',
   syncrun: 'sync.run',
   usersview: 'users.view',
+  usersvk_unlink: 'users.vk_unlink',
   adminsview: 'admins.view',
   adminsedit: 'admins.edit',
   rolesedit: 'roles.edit',

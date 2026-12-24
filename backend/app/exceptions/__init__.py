@@ -64,12 +64,15 @@ from app.exceptions.platform import (
 from app.exceptions.settings import AppSettingsMissingError, VkLinkModeNotConfiguredError
 from app.exceptions.sheet_syncs import ClubNotSyncableError, SheetSyncDisabledError, StatusSheetWriteError
 from app.exceptions.vk import (
+    ChatRemovalFailedError,
     InvalidVkLinkError,
+    UserNotFoundError,
     UserNotRegisteredError,
     VkAccountTakenError,
     VkAlreadyLinkedError,
     VkLinkModeChangedError,
     VkLinkUnavailableError,
+    VkNotLinkedError,
     VkProfileNotFoundError,
     VkUnavailableError,
 )
@@ -85,6 +88,7 @@ __all__ = [
     "BlockColumnTakenError",
     "BlockHasMembersError",
     "BlockNotFoundError",
+    "ChatRemovalFailedError",
     "ClubHasNoPlatformCourseError",
     "ClubMessageNotFoundError",
     "ClubMessageNotPendingError",
@@ -131,12 +135,14 @@ __all__ = [
     "TelegramUnavailableError",
     "TooManyLoginAttemptsError",
     "TooManyRequestsError",
+    "UserNotFoundError",
     "UserNotRegisteredError",
     "VkAccountTakenError",
     "VkAlreadyLinkedError",
     "VkLinkModeChangedError",
     "VkLinkModeNotConfiguredError",
     "VkLinkUnavailableError",
+    "VkNotLinkedError",
     "VkProfileNotFoundError",
     "VkUnavailableError",
     "WidgetLoginDisabledError",
