@@ -22,6 +22,9 @@ PLATFORM_CLIENT_TOKEN="${PLATFORM_CLIENT_TOKEN:-$(gh auth token 2>/dev/null || t
 export PLATFORM_CLIENT_TOKEN
 REVISION="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" || { echo "No tag $TAG: git fetch --tags" >&2; exit 1; }
 
+# Up to 1.6.0 the database lived in another volume: that compose file would start an empty one.
+git show "$TAG:docker-compose.yml" | grep -q "^  postgres_data_prod:" || { echo "$TAG is too old to deploy" >&2; exit 1; }
+
 ARCH="$(ssh "$DEPLOY_SSH" uname -m)"
 case "$ARCH" in
   x86_64) PLATFORM=linux/amd64 ;;
@@ -66,9 +69,9 @@ ssh "$DEPLOY_SSH" "IMAGE_TAG=$VERSION DEPLOY_PATH=$REMOTE_PATH bash -s" <<'EOF'
 set -eu
 cd "$DEPLOY_PATH"
 export IMAGE_TAG
-docker compose up -d --wait --wait-timeout 300 --remove-orphans --pull never
+docker compose --profile prod up -d --wait --wait-timeout 300 --remove-orphans --pull never
 sed -i '/^IMAGE_TAG=/d' .env
 echo "IMAGE_TAG=$IMAGE_TAG" >> .env
 docker image prune -f
-docker compose ps
+docker compose --profile prod ps
 EOF

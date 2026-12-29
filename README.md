@@ -29,6 +29,12 @@ Run `make help` for the full list of commands.
 
 ## Deployment
 
+The server keeps two files in the deploy directory: `.env` (from `.env.example`) and `pgbackrest.env` (from
+`pgbackrest.env.example`, mode 600). The database runs on the `pgbackrest-docker` image and sends WAL and backups to S3.
+The deploy brings `docker-compose.yml` and starts its `prod` profile.
+Versions up to 1.6.0 keep the database in another volume, so the deploy refuses them. To run their images, set `IMAGE_TAG`
+in the server's `.env` and run `docker compose --profile prod up -d`.
+
 The stack exposes a single plain-HTTP port, `127.0.0.1:${WEB_PORT}` (8080 by default): the `web` container serves the
 admin panel and proxies `/api/*` to the backend. TLS and the domain are handled by the reverse proxy on the host,
 for example nginx:

@@ -14,7 +14,7 @@ Telegram-бот + веб-админка для клубов «110» онлайн
 | `backend/tests/` | pytest. |
 | `frontend/` | React-админка. Правила в `frontend/CLAUDE.md`. |
 | `docker/` | Dockerfile'ы (`backend`, `web` = сборка админки + nginx), `nginx.conf`. |
-| `docker-compose.yml` | Эталонная топология для одного VPS. |
+| `docker-compose.yml` | Эталонная топология для одного VPS. Профили: `prod` — весь стек, база с бэкапами в S3 (нужен `pgbackrest.env`); `dev` и `test` — инфраструктура для `make`, базы отдельные. |
 | `Makefile` | Оркестратор, делегирует в backend и frontend. |
 | `scripts/` | `deploy.sh` — ручной деплой тега без GitHub Actions. |
 
@@ -36,7 +36,7 @@ make build       # docker-образы ghcr.io/islavok/110-club-bot-{backend,web
 make deploy v=1.3.0   # деплой тега без Actions: сборка образов здесь, docker load на сервер по SSH (DEPLOY_SSH, DEPLOY_PATH, PLATFORM_CLIENT_TOKEN — в .env.deploy; без токена берёт gh auth token)
 ```
 
-Env — `.env` в корне (шаблон `.env.example`). Там только секреты и имена; хосты по умолчанию (`postgres`, `redis`) заданы в `Settings` под docker-сеть. Запуск на хосте: `Makefile` подставляет `DB_HOST=localhost REDIS_HOST=localhost`, запускает `uv run --env-file ../.env` из `backend/`. Run configuration в PyCharm — то же: `.env` + эти две переменные. Python-окружение — `backend/.venv`.
+Env — `.env` в корне (шаблон `.env.example`). Там только секреты и имена; хосты в docker-сети (`postgres-prod`, `redis-prod`) задаёт `docker-compose.yml`. Запуск на хосте: `Makefile` подставляет `DB_HOST=localhost REDIS_HOST=localhost`, запускает `uv run --env-file ../.env` из `backend/`. Run configuration в PyCharm — то же: `.env` + эти две переменные. Python-окружение — `backend/.venv`.
 
 Меняешь/добавляешь команду — обнови раздел.
 
