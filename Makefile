@@ -3,8 +3,8 @@ SHELL := /bin/bash
 .PHONY: help infra infra-down dev front prod prod-down prod-logs lint fmt typecheck test migration migrate gen build \
 	build-backend build-web deploy
 
-COMPOSE_DEV := docker compose -f docker-compose.yml -f docker-compose.dev.yml
-COMPOSE_PROD := docker compose -p club110-prod
+COMPOSE_DEV := docker compose --profile dev --profile test
+COMPOSE_PROD := docker compose -p club110-prod --profile prod
 # The names docker-compose.yml runs and the release workflow publishes.
 IMAGE_PREFIX := ghcr.io/islavok/110-club-bot
 UV := cd backend && DB_HOST=localhost REDIS_HOST=localhost uv run --env-file ../.env
@@ -28,7 +28,7 @@ help:
 
 infra:
 	$(COMPOSE_PROD) down
-	$(COMPOSE_DEV) up -d --wait postgres redis postgres-test
+	$(COMPOSE_DEV) up -d --wait
 
 infra-down:
 	$(COMPOSE_DEV) down
@@ -40,8 +40,10 @@ dev: infra migrate
 front:
 	cd frontend && npm run dev
 
+# An empty pgbackrest.env is enough here: the database runs, only its backups fail.
 prod: build
 	$(COMPOSE_DEV) down
+	touch pgbackrest.env
 	$(COMPOSE_PROD) up -d --wait
 
 prod-down:

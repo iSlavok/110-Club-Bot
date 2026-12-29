@@ -35,6 +35,10 @@ jobs:
         with:
           ref: v${{ inputs.version }}
 
+      # Up to 1.6.0 the database lived in another volume: that compose file would start an empty one.
+      - name: Compose file uses the current database volume
+        run: 'grep -q "^  postgres_data_prod:" docker-compose.yml || { echo "$VERSION is too old to deploy"; exit 1; }'
+
       - uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -67,10 +71,10 @@ jobs:
             export IMAGE_TAG
             trap 'docker logout ghcr.io >/dev/null' EXIT
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
-            docker compose pull --quiet
+            docker compose --profile prod pull --quiet
             docker logout ghcr.io
-            docker compose up -d --wait --wait-timeout 300 --remove-orphans
+            docker compose --profile prod up -d --wait --wait-timeout 300 --remove-orphans
             sed -i '/^IMAGE_TAG=/d' .env
             echo "IMAGE_TAG=$IMAGE_TAG" >> .env
             docker image prune -f
-            docker compose ps
+            docker compose --profile prod ps
