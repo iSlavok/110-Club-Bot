@@ -10,7 +10,7 @@ x-logging: &logging
 services:
   postgres-prod:
     logging: *logging
-    image: ghcr.io/islavok-projects/pgbackrest-docker:2.0.0-rc.3-pg17
+    image: ghcr.io/islavok-projects/pgbackrest-docker:2.0.0-rc.4-pg17
     pull_policy: missing
     profiles: ["prod"]
     env_file:
@@ -27,6 +27,8 @@ services:
       CRON_DIFF: "15 3 * * 1-6"
       CRON_INCR: "15 9,15,21 * * *"
       VERIFY_CRON: "15 5 * * *"
+      # Backup alerts go to Hangar's hub in Telegram; NOTIFY_TOKEN is in pgbackrest.env.
+      NOTIFY_URL: http://hangar:8000/api/hub/notify
       TZ: Europe/Moscow
     # Shutdown waits for WAL archiving, which takes long while S3 is unreachable.
     stop_grace_period: 60s
@@ -37,6 +39,7 @@ services:
     # the internet. A database client reaches it through an SSH tunnel to the host.
     ports:
       - "127.0.0.1:${PG_PORT:-5432}:5432"
+    networks: [default, hangar]
     healthcheck:
       test: ["CMD", "/usr/local/bin/healthcheck.sh"]
       interval: 5s
@@ -162,3 +165,8 @@ volumes:
   pgbackrest_scratch:
   redis_data_prod:
   redis_data_dev:
+
+networks:
+  # Created by Hangar's stack on the same server. Only the prod database joins it, to send backup alerts.
+  hangar:
+    external: true
